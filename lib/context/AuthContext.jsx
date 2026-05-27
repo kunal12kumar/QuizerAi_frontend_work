@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useState, useCallback } from "react"
 import { useRouter } from "next/navigation"
 import { authApi } from "@/lib/api/auth"
+import { setUnauthorizedHandler } from "@/lib/api/client"
 
 const AuthContext = createContext(null)
 
@@ -60,14 +61,21 @@ export function AuthProvider({ children }) {
     return data
   }, [router])
 
-  const logout = useCallback(() => {
+  const logout = useCallback((expired = false) => {
     localStorage.removeItem("quizerai_token")
     localStorage.removeItem("quizerai_refresh")
     localStorage.removeItem("quizerai_user")
     deleteCookie("quizerai_token")
     setUser(null)
-    router.push("/login")
+    router.push(expired ? "/login?expired=1" : "/login")
   }, [router])
+
+  // Register the logout function as the global 401 handler so that any
+  // API call returning 401 (expired token) triggers a clean redirect.
+  useEffect(() => {
+    setUnauthorizedHandler(() => logout(true))
+    return () => setUnauthorizedHandler(null)
+  }, [logout])
 
   const isAuthenticated = Boolean(user)
 

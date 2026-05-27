@@ -8,9 +8,18 @@ import TeacherManagement from "@/components/school-admin/TeacherManagement"
 import StudentManagement from "@/components/school-admin/StudentManagement"
 import ClassroomBuilder from "@/components/school-admin/ClassroomBuilder"
 import InstitutionSettings from "@/components/school-admin/InstitutionSettings"
+import NotificationPreferences from "@/components/ui/NotificationPreferences"
 
 function Settings() {
-  return <div className="rounded-2xl border border-indigo-deep/10 bg-white p-6 sm:p-8"><h1 className="text-2xl font-semibold text-charcoal">Settings</h1><p className="mt-2 text-sm text-slate-muted">Manage your school admin account settings.</p></div>
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-charcoal sm:text-3xl">Settings</h1>
+        <p className="mt-1 text-sm text-slate-muted">Manage your school admin account settings.</p>
+      </div>
+      <NotificationPreferences />
+    </div>
+  )
 }
 function Help() {
   return <div className="rounded-2xl border border-indigo-deep/10 bg-white p-6 sm:p-8"><h1 className="text-2xl font-semibold text-charcoal">Help & Support</h1><p className="mt-2 text-sm text-slate-muted">Contact <a href="mailto:support@quizerai.com" className="font-medium text-indigo-deep">support@quizerai.com</a></p></div>

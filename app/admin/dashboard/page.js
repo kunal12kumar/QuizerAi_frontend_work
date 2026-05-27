@@ -8,12 +8,16 @@ import SchoolRegistrationForm from "@/components/global-admin/SchoolRegistration
 import ViewAllSchools from "@/components/global-admin/ViewAllSchools"
 import PaymentStatus from "@/components/global-admin/PaymentStatus"
 import SentNotifications from "@/components/global-admin/SentNotifications"
+import NotificationPreferences from "@/components/ui/NotificationPreferences"
 
 function Settings() {
   return (
-    <div className="rounded-2xl border border-indigo-deep/10 bg-white p-6 sm:p-8">
-      <h1 className="text-2xl font-semibold text-charcoal">Settings</h1>
-      <p className="mt-2 text-sm text-slate-muted">Manage your admin preferences and account options.</p>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-charcoal sm:text-3xl">Settings</h1>
+        <p className="mt-1 text-sm text-slate-muted">Manage your admin preferences and account options.</p>
+      </div>
+      <NotificationPreferences />
     </div>
   )
 }
