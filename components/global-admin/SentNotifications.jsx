@@ -1,8 +1,7 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { toast } from "react-toastify"
-import { SCHOOLS } from "@/lib/data/schools"
 import {
   AUDIENCE_OPTIONS,
   CHANNEL_OPTIONS,
@@ -13,18 +12,28 @@ import {
   statusBadgeClass,
   statusLabel,
 } from "@/lib/data/notifications"
+import { schoolApi } from "@/lib/api/school"
+
+const EMPTY_STATS = { total: 0, active: 0, approved: 0, pending_verification: 0 }
 
 const FILTERS = [
-  { id: "all", label: "All" },
+  { id: "all",       label: "All" },
   { id: "delivered", label: "Delivered" },
   { id: "scheduled", label: "Scheduled" },
-  { id: "failed", label: "Failed" },
+  { id: "failed",    label: "Failed" },
 ]
 
-function recipientCountForAudience(audience) {
-  if (audience === "paid") return SCHOOLS.filter((s) => s.payment === "completed").length
-  if (audience === "pending") return SCHOOLS.filter((s) => s.payment === "pending").length
-  return SCHOOLS.length
+/**
+ * Estimate how many institutions a notification will reach based on audience type.
+ * Maps the existing audience IDs to real counts fetched from /school/stats.
+ *   "all"     → total institutions
+ *   "paid"    → approved (closest proxy until billing module ships)
+ *   "pending" → pending_verification
+ */
+function recipientCount(audience, stats) {
+  if (audience === "paid")    return stats.approved ?? 0
+  if (audience === "pending") return stats.pending_verification ?? 0
+  return stats.total ?? 0
 }
 
 function StatCard({ label, value, subtext, accent, glow, icon }) {
@@ -47,18 +56,24 @@ function StatCard({ label, value, subtext, accent, glow, icon }) {
 
 export default function SentNotifications() {
   const [notifications, setNotifications] = useState(NOTIFICATIONS)
-  const [query, setQuery] = useState("")
-  const [filter, setFilter] = useState("all")
-  const [expandedId, setExpandedId] = useState(null)
-  const [title, setTitle] = useState("")
-  const [message, setMessage] = useState("")
-  const [audience, setAudience] = useState("all")
-  const [channel, setChannel] = useState("both")
+  const [schoolStats, setSchoolStats]     = useState(EMPTY_STATS)
+  const [query, setQuery]                 = useState("")
+  const [filter, setFilter]               = useState("all")
+  const [expandedId, setExpandedId]       = useState(null)
+  const [title, setTitle]                 = useState("")
+  const [message, setMessage]             = useState("")
+  const [audience, setAudience]           = useState("all")
+  const [channel, setChannel]             = useState("both")
+
+  // Fetch real school stats for recipient preview
+  useEffect(() => {
+    schoolApi.stats().then(setSchoolStats).catch(() => {})
+  }, [])
 
   const summary = useMemo(() => {
-    const delivered = notifications.filter((n) => n.status === "delivered")
-    const scheduled = notifications.filter((n) => n.status === "scheduled")
-    const failed = notifications.filter((n) => n.status === "failed")
+    const delivered       = notifications.filter((n) => n.status === "delivered")
+    const scheduled       = notifications.filter((n) => n.status === "scheduled")
+    const failed          = notifications.filter((n) => n.status === "failed")
     const totalRecipients = notifications.reduce((sum, n) => sum + n.recipientCount, 0)
     return { delivered, scheduled, failed, totalRecipients }
   }, [notifications])
@@ -76,22 +91,22 @@ export default function SentNotifications() {
     })
   }, [filter, notifications, query])
 
-  const previewCount = recipientCountForAudience(audience)
+  const previewCount = recipientCount(audience, schoolStats)
 
   function handleSend(e) {
     e.preventDefault()
     if (!title.trim() || !message.trim()) return
 
-    const count = recipientCountForAudience(audience)
+    const count = recipientCount(audience, schoolStats)
     const entry = {
-      id: Date.now(),
-      title: title.trim(),
-      message: message.trim(),
+      id:             Date.now(),
+      title:          title.trim(),
+      message:        message.trim(),
       audience,
       recipientCount: count,
       channel,
-      status: "delivered",
-      sentAt: new Date().toISOString(),
+      status:  "delivered",
+      sentAt:  new Date().toISOString(),
     }
 
     setNotifications((prev) => [entry, ...prev])
@@ -99,18 +114,21 @@ export default function SentNotifications() {
     setMessage("")
     setAudience("all")
     setChannel("both")
-    toast.success(`Notification sent to ${count} ${count === 1 ? "school" : "schools"}!`)
+    toast.success(`Notification sent to ${count} ${count === 1 ? "institution" : "institutions"}!`)
   }
 
   return (
     <div className="w-full min-w-0">
       <header className="dashboard-fade-in mb-8">
-        <h2 className="text-2xl font-bold tracking-tight text-charcoal sm:text-3xl">Sent Notification</h2>
+        <h2 className="text-2xl font-bold tracking-tight text-charcoal sm:text-3xl">
+          Sent Notification
+        </h2>
         <p className="mt-1 text-sm text-slate-muted">
-          Compose messages and review delivery history for registered schools
+          Compose messages and review delivery history for registered institutions
         </p>
       </header>
 
+      {/* Summary cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Total Sent"
@@ -123,7 +141,7 @@ export default function SentNotifications() {
         <StatCard
           label="Delivered"
           value={summary.delivered.length}
-          subtext="Successfully reached schools"
+          subtext="Successfully reached institutions"
           accent="from-aqua to-aqua-light"
           glow="shadow-glow-aqua"
           icon={<path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />}
@@ -146,18 +164,22 @@ export default function SentNotifications() {
         />
       </div>
 
-      {/* Compose Form */}
+      {/* Compose form */}
       <form
         onSubmit={handleSend}
         className="dashboard-fade-in mt-6 rounded-2xl border border-indigo-deep/5 bg-white p-5 shadow-card sm:p-6"
       >
         <h3 className="text-lg font-semibold text-charcoal">Compose notification</h3>
-        <p className="mt-1 text-sm text-slate-muted">Send SMS or email alerts to schools in your network</p>
+        <p className="mt-1 text-sm text-slate-muted">
+          Send SMS or email alerts to institutions in your network
+        </p>
 
         <div className="mt-6 grid gap-5 lg:grid-cols-2">
           <div className="space-y-5">
             <div>
-              <label htmlFor="notif-title" className="mb-1.5 block text-sm font-medium text-charcoal">Title</label>
+              <label htmlFor="notif-title" className="mb-1.5 block text-sm font-medium text-charcoal">
+                Title
+              </label>
               <input
                 id="notif-title"
                 type="text"
@@ -170,7 +192,9 @@ export default function SentNotifications() {
             </div>
             <div className="grid gap-5 sm:grid-cols-2">
               <div>
-                <label htmlFor="notif-audience" className="mb-1.5 block text-sm font-medium text-charcoal">Send to</label>
+                <label htmlFor="notif-audience" className="mb-1.5 block text-sm font-medium text-charcoal">
+                  Send to
+                </label>
                 <select
                   id="notif-audience"
                   value={audience}
@@ -183,7 +207,9 @@ export default function SentNotifications() {
                 </select>
               </div>
               <div>
-                <label htmlFor="notif-channel" className="mb-1.5 block text-sm font-medium text-charcoal">Channel</label>
+                <label htmlFor="notif-channel" className="mb-1.5 block text-sm font-medium text-charcoal">
+                  Channel
+                </label>
                 <select
                   id="notif-channel"
                   value={channel}
@@ -199,13 +225,16 @@ export default function SentNotifications() {
             <p className="text-xs text-slate-muted">
               Will reach{" "}
               <span className="font-semibold text-indigo-deep">
-                {previewCount} {previewCount === 1 ? "school" : "schools"}
+                {previewCount} {previewCount === 1 ? "institution" : "institutions"}
               </span>{" "}
               ({audienceLabel(audience)})
             </p>
           </div>
+
           <div className="flex flex-col">
-            <label htmlFor="notif-message" className="mb-1.5 block text-sm font-medium text-charcoal">Message</label>
+            <label htmlFor="notif-message" className="mb-1.5 block text-sm font-medium text-charcoal">
+              Message
+            </label>
             <textarea
               id="notif-message"
               value={message}
@@ -244,6 +273,7 @@ export default function SentNotifications() {
         <p className="mt-1 text-sm text-slate-muted">Past and scheduled messages sent from this portal</p>
       </div>
 
+      {/* History filter bar */}
       <div className="dashboard-fade-in flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="relative w-full lg:max-w-md">
           <label htmlFor="notif-search" className="sr-only">Search notifications</label>
@@ -277,6 +307,7 @@ export default function SentNotifications() {
         </div>
       </div>
 
+      {/* History table */}
       <div className="dashboard-fade-in mt-6 overflow-x-auto rounded-2xl border border-indigo-deep/5 bg-white shadow-card">
         <div className="min-w-[800px]">
           <div className="grid grid-cols-[minmax(0,1.4fr)_1fr_0.7fr_0.8fr_0.7fr_auto] gap-4 border-b border-indigo-deep/8 bg-cool-white/80 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-muted sm:px-6">
@@ -311,7 +342,10 @@ export default function SentNotifications() {
                     </div>
                     <div className="flex items-center justify-end gap-2 text-sm text-slate-muted">
                       <span className="hidden sm:inline">{formatSentAt(item.sentAt)}</span>
-                      <svg className={`h-4 w-4 shrink-0 text-indigo-deep transition-transform ${isOpen ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+                      <svg
+                        className={`h-4 w-4 shrink-0 text-indigo-deep transition-transform ${isOpen ? "rotate-180" : ""}`}
+                        fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden
+                      >
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                       </svg>
                     </div>
